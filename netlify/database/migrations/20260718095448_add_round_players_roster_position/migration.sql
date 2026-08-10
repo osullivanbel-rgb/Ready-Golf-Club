@@ -1,0 +1,1 @@
+ALTER TABLE "round_players" ADD COLUMN "roster_position" integer;
