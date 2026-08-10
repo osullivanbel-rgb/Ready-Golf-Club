@@ -1,0 +1,13 @@
+{
+  "name": "ready-golf",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@netlify/database": "latest",
+    "drizzle-kit": "beta",
+    "drizzle-orm": "beta"
+  },
+  "scripts": {
+    "db:generate": "drizzle-kit generate"
+  }
+}
