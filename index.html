@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1a3a0a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ready Golf">
+<title>Ready Golf</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  :root {
+    --green-dark: #1a3a0a;
+    --green-mid: #2d5a1b;
+    --green-light: #3d7a25;
+    --yellow: #FACC15;
+    --yellow-dim: #ca9e0a;
+    --white: #ffffff;
+    /* Secondary text. Lightened from #94a3b8 so labels and hints stay legible
+       outdoors in bright sun. Contrast: 7.4:1 on --card (was 4.6:1), 10.8:1 on
+       --bg, and 5.1:1 on --green-mid where the old value managed only 3.2:1 --
+       under the 4.5:1 AA floor for body text. */
+    --grey: #c3cfdd;
+    --grey-dark: #334155;
+    --bg: #0f2006;
+    --card: #1e4010;
+    --card2: #253f15;
+    --red: #ef4444;
+    --blue: #3b82f6;
+    --birdie: #facc15;
+    --eagle: #f97316;
+    --par: #4ade80;
+    --bogey: #f87171;
+    --double: #ef4444;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bot: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--white); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+
+  /* ── SCREENS ── */
+  .screen { position: fixed; inset: 0; display: none; flex-direction: column; }
+  .screen.active { display: flex; }
+
+  /* ── COURSE SELECTOR ── */
+  #screen-selector { background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .sel-header { background: var(--green-dark); padding: calc(var(--safe-top) + 20px) 20px 20px; text-align: center; border-bottom: 2px solid var(--yellow); }
+  .sel-logo { font-size: 28px; font-weight: 800; color: var(--yellow); letter-spacing: -0.5px; }
+  .sel-sub { color: var(--grey); font-size: 15px; margin-top: 4px; }
+  .sel-body { padding: 16px 20px 60px; }
+  .sel-title { font-size: 16px; font-weight: 600; color: var(--grey); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 16px; }
+  .course-card { background: var(--card); border-radius: 14px; padding: 18px; margin-bottom: 14px; border: 1.5px solid var(--green-light); cursor: pointer; position: relative; transition: border-color .15s, transform .1s; }
+  .course-card:active { transform: scale(0.98); border-color: var(--yellow); }
+  .course-card .cc-name { font-size: 19px; font-weight: 700; }
+  .course-card .cc-meta { font-size: 15px; color: var(--grey); margin-top: 4px; }
+  .course-card .cc-tee { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 14px; font-weight: 700; margin-top: 8px; text-transform: uppercase; letter-spacing: .5px; }
+  .course-card .cc-hcp { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 14px; font-weight: 700; margin-top: 8px; margin-left: 8px; text-transform: uppercase; letter-spacing: .5px; background: var(--card2); color: var(--yellow); border: 1px solid var(--yellow); cursor: pointer; }
+  .course-card .cc-hcp.unset { color: var(--grey); border-color: var(--grey-dark); }
+
+  /* ── TEE SELECTOR CARDS ── */
+  .tee-card { background: var(--card); border-radius: 14px; padding: 18px 20px; margin-bottom: 14px; border: 2px solid var(--green-light); cursor: pointer; display: flex; align-items: center; gap: 16px; transition: border-color .15s, transform .1s; }
+  .tee-card:active { transform: scale(0.98); border-color: var(--yellow); }
+  .tee-swatch { width: 46px; height: 46px; border-radius: 50%; flex-shrink: 0; border: 3px solid rgba(255,255,255,.15); display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .tee-info { flex: 1; }
+  .tee-colour-label { font-size: 18px; font-weight: 800; }
+  .tee-meta { font-size: 15px; color: var(--grey); margin-top: 3px; }
+  .tee-hcp-chip { font-size: 15px; color: var(--yellow); font-weight: 700; margin-top: 4px; }
+  .tee-yellow { background: var(--yellow); color: #000; }
+  .tee-white { background: #fff; color: #000; }
+  .tee-red { background: #ef4444; color: #fff; }
+  .tee-blue { background: #3b82f6; color: #fff; }
+  .tee-other { background: var(--grey-dark); color: #fff; }
+  .course-card .cc-actions { position: absolute; top: 14px; right: 14px; display: flex; gap: 8px; }
+  .icon-btn { background: var(--green-mid); border: none; color: var(--grey); width: 42px; height: 42px; border-radius: 10px; font-size: 22px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .icon-btn:active { background: var(--grey-dark); }
+  /* Emoji glyphs ignore `color`, so a dark silhouette like 👥 can't be lightened the
+     normal way. brightness(0) flattens it to black, invert(1) turns that white. Sits
+     on a span around the glyph rather than its container, so backgrounds are left
+     alone. */
+  .glyph-white { filter: brightness(0) invert(1); }
+  .add-course-btn { width: 100%; padding: 16px; background: transparent; border: 2px dashed var(--yellow); color: var(--yellow); border-radius: 14px; font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 8px; }
+
+  /* ── PLAYER PROFILE CARD ── */
+  .player-card { background: var(--card); border-radius: 14px; padding: 16px 18px; margin-bottom: 20px; border: 1.5px solid var(--green-light); display: flex; align-items: center; gap: 14px; cursor: pointer; }
+  .player-card:active { border-color: var(--yellow); }
+  .player-avatar { width: 48px; height: 48px; border-radius: 50%; background: var(--green-mid); display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; border: 1.5px solid var(--yellow); }
+  .player-info { flex: 1; min-width: 0; }
+  .player-name { font-size: 17px; font-weight: 700; color: var(--white); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .player-hcp { font-size: 15px; color: var(--grey); margin-top: 2px; }
+  .player-edit-icon { color: var(--grey); font-size: 18px; flex-shrink: 0; }
+
+  /* Player edit modal */
+  .player-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none; align-items: flex-end; z-index: 300; }
+  .player-modal-overlay.open { display: flex; }
+  .player-modal-sheet { background: var(--bg); border-radius: 20px 20px 0 0; width: 100%; padding: 24px 20px calc(24px + var(--safe-bot)); border-top: 2px solid var(--yellow); }
+  .player-modal-title { font-size: 20px; font-weight: 800; margin-bottom: 16px; }
+  .partner-directory-panel { background: linear-gradient(135deg, rgba(47,107,61,.55), rgba(20,39,24,.92)); border: 1px solid var(--green-light); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  .partner-directory-top { display: flex; align-items: center; gap: 12px; }
+  .partner-directory-title { color: var(--white); font-size: 15px; font-weight: 800; }
+  .partner-directory-copy { color: var(--grey); font-size: 14px; line-height: 1.45; margin-top: 3px; }
+  .partner-directory-status { min-height: 16px; margin-top: 8px; color: var(--grey); font-size: 14px; }
+  .member-directory-note { color: var(--grey); font-size: 14px; line-height: 1.45; margin-top: 7px; }
+  .partner-slot { background: var(--card); border: 1px solid transparent; border-radius: 14px; padding: 14px; margin-bottom: 10px; transition: border-color .15s, transform .15s; }
+  .partner-slot:focus-within { border-color: var(--green-light); transform: translateY(-1px); }
+  .partner-field-label { display: block; margin-bottom: 4px; color: var(--grey); font-size: 14px; font-weight: 800; letter-spacing: .65px; text-transform: uppercase; }
+  .partner-search-wrap { position: relative; }
+  .partner-search-wrap::after { content: '⌄'; position: absolute; top: 50%; right: 12px; color: var(--yellow); font-size: 18px; pointer-events: none; transform: translateY(-55%); }
+  .partner-search-wrap .form-input { padding-right: 34px; }
+  .partner-grid { display: grid; grid-template-columns: minmax(0,1.25fr) minmax(95px,.75fr); gap: 8px; margin-bottom: 9px; }
+  .partner-sex-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 9px; }
+  .partner-sex-btn { padding: 9px; border-radius: 9px; border: 2px solid var(--green-light); background: var(--card2); color: var(--white); font-size: 15px; font-weight: 700; cursor: pointer; }
+  .partner-sex-btn.active { border-color: var(--yellow); color: var(--yellow); }
+  @media (max-width: 390px) { .partner-directory-top { align-items: flex-start; } .partner-grid { grid-template-columns: 1fr; } }
+
+  /* ── MAIN APP ── */
+  #screen-app { background: var(--bg); }
+  .app-header { background: var(--green-dark); padding: calc(var(--safe-top) + 10px) 16px 10px; display: flex; align-items: center; gap: 12px; border-bottom: 2px solid var(--yellow); flex-shrink: 0; }
+  .app-header-title { flex: 1; }
+  .app-header-course { font-size: 16px; font-weight: 700; color: var(--yellow); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .app-header-tee { font-size: 14px; color: var(--grey); }
+  .back-btn { background: none; border: none; color: var(--yellow); font-size: 22px; cursor: pointer; padding: 4px 8px; }
+
+  /* Hole strip */
+  .hole-strip { background: var(--green-dark); padding: 8px 12px; overflow-x: auto; white-space: nowrap; flex-shrink: 0; border-bottom: 1px solid var(--green-mid); -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .hole-strip::-webkit-scrollbar { display: none; }
+  .hole-chip { display: inline-flex; flex-direction: column; align-items: center; min-width: 36px; padding: 4px 6px; border-radius: 8px; margin-right: 5px; cursor: pointer; border: 2px solid transparent; transition: border-color .15s; }
+  .hole-chip.active { border-color: var(--yellow); }
+  .hole-chip .hc-num { font-size: 15px; color: var(--white); font-weight: 600; }
+  .hole-chip .hc-score { font-size: 16px; font-weight: 700; min-width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--white); }
+  /* Recorded hole scores sit on a coloured chip -- use black text so the number stays legible (white on yellow/green/orange washed out) */
+  .hole-chip .hc-score.score-eagle, .hole-chip .hc-score.score-birdie, .hole-chip .hc-score.score-par, .hole-chip .hc-score.score-bogey, .hole-chip .hc-score.score-double { color: #000; }
+  .score-row-label { font-size: 15px; color: var(--white); font-weight: 700; }
+  .score-eagle { background: var(--eagle); color: var(--white); }
+  .score-birdie { background: var(--birdie); color: var(--white); }
+  .score-par { background: var(--par); color: var(--white); }
+  .score-bogey { background: var(--bogey); color: var(--white); }
+  .score-double { background: var(--double); color: #fff; }
+  .score-none { background: var(--grey-dark); color: var(--white); }
+  /* Players scorecard Gross column: coloured text only, no filled chip background */
+  .sc-table .hc-score { background: transparent !important; min-width: 0; height: auto; border-radius: 0; display: inline; font-weight: 800; }
+  .sc-table .hc-score.score-eagle { color: var(--eagle); }
+  .sc-table .hc-score.score-birdie { color: var(--birdie); }
+  .sc-table .hc-score.score-par { color: var(--par); }
+  .sc-table .hc-score.score-bogey { color: var(--bogey); }
+  .sc-table .hc-score.score-double { color: var(--double); }
+
+  /* Tab bar */
+  .tab-bar { background: var(--green-dark); display: flex; border-top: 1px solid var(--green-mid); padding-bottom: var(--safe-bot); flex-shrink: 0; }
+  .tab-btn { flex: 1; padding: 12px 8px 10px; background: none; border: none; color: var(--grey); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; transition: color .15s; }
+  .tab-btn.active { color: var(--yellow); }
+  .tab-btn .ti { font-size: 22px; }
+  .tab-content { flex: 1; overflow: hidden; position: relative; }
+  .tab-pane { position: absolute; inset: 0; overflow-y: auto; display: none; -webkit-overflow-scrolling: touch; }
+  .tab-pane.active { display: block; }
+
+  /* ── HOLE TAB ── */
+  .hole-pane { padding: 10px 12px; display: flex; flex-direction: column; min-height: 100%; box-sizing: border-box; }
+  @keyframes slideDown { from { transform:translateY(-100%); opacity:0; } to { transform:translateY(0); opacity:1; } }
+  .hole-info-card { background: var(--card); border-radius: 10px; padding: 6px 10px; margin-bottom: 6px; flex-shrink: 0; }
+  .hole-info-card .hole-big { font-size: 40px; font-weight: 900; color: var(--yellow); line-height: 1; }
+  .hole-info-card .hole-label { font-size: 15px; color: var(--grey); text-transform: uppercase; letter-spacing: 1px; }
+  .hole-meta-row { display: flex; gap: 8px; margin-top: 6px; }
+  .hole-meta-item { flex: 1; background: var(--card2); border-radius: 8px; padding: 5px 8px; }
+  .hole-meta-item .hmi-val { font-size: 22px; font-weight: 800; color: var(--white); }
+  .hole-meta-item .hmi-lbl { font-size: 16px; color: var(--grey); text-transform: uppercase; letter-spacing: .5px; margin-top: 1px; }
+  .score-section { background: var(--card); border-radius: 14px; padding: 10px 14px; margin-bottom: 0; flex-shrink: 0; }
+  .score-section h3 { font-size: 15px; color: var(--grey); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+  .score-stepper { display: flex; align-items: center; justify-content: center; gap: 20px; }
+  .stepper-btn { width: 52px; height: 52px; border-radius: 50%; border: none; font-size: 28px; font-weight: 300; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .stepper-btn.minus { background: var(--grey-dark); color: var(--white); }
+  .stepper-btn.plus { background: var(--yellow); color: #000; }
+  .stepper-val { font-size: 52px; font-weight: 900; min-width: 80px; text-align: center; line-height: 1; }
+  .log-score-btn { width: 100%; padding: 12px; background: var(--yellow); color: #000; border: none; border-radius: 12px; font-size: 18px; font-weight: 800; cursor: pointer; margin-top: 8px; }
+  .log-score-btn:active { background: var(--yellow-dim); }
+  .next-hole-btn { width: 100%; padding: 16px; background: var(--green-mid); color: var(--white); border: 1.5px solid var(--green-light); border-radius: 12px; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 8px; }
+
+  /* Nav holes */
+  .hole-nav { display: flex; gap: 10px; margin-bottom: 16px; }
+  .hole-nav button { flex: 1; padding: 12px; background: var(--card); border: 1px solid var(--green-light); border-radius: 10px; color: var(--white); font-size: 16px; font-weight: 600; cursor: pointer; }
+  .hole-nav button:active { background: var(--green-mid); }
+
+  /* ── CADDIE TAB ── */
+  .caddie-pane { display: flex; flex-direction: column; height: 100%; }
+  .caddie-api-setup { padding: 20px; }
+  .caddie-api-setup h3 { font-size: 17px; font-weight: 700; margin-bottom: 8px; }
+  .caddie-api-setup p { font-size: 15px; color: var(--grey); margin-bottom: 16px; line-height: 1.5; }
+  .api-input-row { display: flex; gap: 10px; }
+  .api-save-btn { background: var(--yellow); color: #000; border: none; border-radius: 10px; padding: 12px 18px; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .quick-btns { display: flex; gap: 8px; overflow-x: auto; padding: 12px 16px; background: var(--green-dark); scrollbar-width: none; flex-shrink: 0; }
+  .quick-btns::-webkit-scrollbar { display: none; }
+  .quick-btn { background: var(--card); border: 1.5px solid var(--green-light); color: var(--white); border-radius: 20px; padding: 8px 14px; font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; flex-shrink: 0; }
+  .quick-btn:active { background: var(--green-mid); border-color: var(--yellow); }
+  .chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; -webkit-overflow-scrolling: touch; }
+  .msg { max-width: 85%; padding: 12px 14px; border-radius: 16px; font-size: 16px; line-height: 1.5; }
+  .msg.user { background: var(--yellow); color: #000; align-self: flex-end; border-bottom-right-radius: 4px; font-weight: 500; }
+  .msg.assistant { background: var(--card); color: var(--white); align-self: flex-start; border-bottom-left-radius: 4px; }
+  .msg.system { background: transparent; color: var(--grey); font-size: 15px; text-align: center; align-self: center; font-style: italic; }
+  .msg.loading { background: var(--card); color: var(--grey); align-self: flex-start; }
+  .chat-input-row { display: flex; gap: 10px; padding: 12px 16px; background: var(--green-dark); padding-bottom: calc(12px + var(--safe-bot)); border-top: 1px solid var(--green-mid); flex-shrink: 0; }
+  .chat-input { flex: 1; background: var(--card); border: 1.5px solid var(--green-light); border-radius: 22px; color: var(--white); padding: 11px 16px; font-size: 16px; resize: none; max-height: 100px; }
+  .chat-input:focus { outline: none; border-color: var(--yellow); }
+  .chat-send { background: var(--yellow); color: #000; border: none; border-radius: 50%; width: 44px; height: 44px; font-size: 20px; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  .chat-send:disabled { background: var(--grey-dark); color: var(--grey); }
+
+  /* ── BAG TAB ── */
+  .bag-pane { padding: 16px 16px calc(16px + var(--safe-bot)); }
+  .bag-pane h2 { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+  .bag-pane .bag-sub { font-size: 15px; color: var(--grey); margin-bottom: 20px; }
+  .club-row { display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+  .club-name { flex: 1; font-size: 16px; font-weight: 600; }
+  .club-dist-input { width: 80px; background: var(--card2); border: 1.5px solid var(--green-light); border-radius: 8px; color: var(--white); padding: 8px 10px; font-size: 16px; font-weight: 700; text-align: center; }
+  .club-dist-input:focus { outline: none; border-color: var(--yellow); }
+  .club-unit { font-size: 15px; color: var(--grey); }
+  .club-name-input { flex: 1; background: transparent; border: none; color: var(--white); font-size: 16px; font-weight: 600; min-width: 0; padding: 0; cursor: text; }
+  .club-name-input:focus { outline: none; border-bottom: 1.5px solid var(--yellow); color: var(--yellow); }
+  .club-name-input::placeholder { color: var(--grey); }
+  .club-delete-btn { width: 32px; height: 32px; background: transparent; border: none; color: var(--grey); font-size: 18px; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 6px; }
+  .club-delete-btn:active { background: var(--grey-dark); color: var(--red); }
+  .add-club-btn { width: 100%; padding: 14px; background: transparent; border: 2px dashed var(--green-light); color: var(--grey); border-radius: 12px; font-size: 16px; font-weight: 600; cursor: pointer; margin-bottom: 10px; margin-top: 4px; }
+  .add-club-btn:active { border-color: var(--yellow); color: var(--yellow); }
+  .bag-save-btn { width: 100%; padding: 16px; background: var(--yellow); color: #000; border: none; border-radius: 12px; font-size: 17px; font-weight: 800; cursor: pointer; margin-top: 8px; }
+
+  /* ── ADD COURSE MODAL ── */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none; align-items: flex-end; z-index: 100; }
+  .modal-overlay.open { display: flex; }
+  .modal-sheet { background: var(--bg); border-radius: 20px 20px 0 0; width: 100%; max-height: 90vh; overflow-y: auto; padding: 20px 20px calc(20px + var(--safe-bot)); border-top: 2px solid var(--yellow); }
+  .modal-title { font-size: 20px; font-weight: 800; margin-bottom: 6px; }
+  .modal-sub { font-size: 15px; color: var(--grey); margin-bottom: 20px; }
+  .modal-close { float: right; background: none; border: none; color: var(--grey); font-size: 26px; cursor: pointer; margin-top: -4px; }
+  .method-tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+  .method-tab { flex: 1; padding: 12px; border: 2px solid var(--green-light); border-radius: 10px; background: transparent; color: var(--grey); font-size: 16px; font-weight: 600; cursor: pointer; }
+  .method-tab.active { border-color: var(--yellow); color: var(--yellow); background: var(--card); }
+  .form-group { margin-bottom: 16px; }
+  .form-label { font-size: 15px; color: var(--grey); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; display: block; }
+  .form-input { width: 100%; background: var(--card); border: 1.5px solid var(--green-light); border-radius: 10px; color: var(--white); padding: 12px 14px; font-size: 16px; }
+  .form-input:focus { outline: none; border-color: var(--yellow); }
+  .form-select { width: 100%; background: var(--card); border: 1.5px solid var(--green-light); border-radius: 10px; color: var(--white); padding: 12px 14px; font-size: 16px; appearance: none; }
+  .upload-area { border: 2px dashed var(--green-light); border-radius: 12px; padding: 30px 20px; text-align: center; cursor: pointer; margin-bottom: 16px; }
+  .upload-area.has-file { border-color: var(--yellow); }
+  .upload-area p { color: var(--grey); font-size: 16px; margin-top: 8px; }
+  .upload-area .upload-icon { font-size: 36px; }
+  .upload-processing { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 16px; text-align: center; display: none; }
+  .holes-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  .hole-form-card { background: var(--card); border-radius: 10px; padding: 12px; }
+  .hole-form-card .hfc-num { font-size: 14px; color: var(--grey); margin-bottom: 8px; font-weight: 600; }
+  .hole-form-inputs { display: flex; gap: 6px; }
+  .hole-form-inputs input { flex: 1; background: var(--card2); border: 1px solid var(--green-light); border-radius: 6px; color: var(--white); padding: 7px 6px; font-size: 15px; text-align: center; min-width: 0; }
+  .hole-form-inputs input:focus { outline: none; border-color: var(--yellow); }
+  .hole-form-inputs .input-lbl { font-size: 14px; color: var(--grey); text-align: center; margin-top: 3px; }
+  .modal-submit { width: 100%; padding: 16px; background: var(--yellow); color: #000; border: none; border-radius: 12px; font-size: 17px; font-weight: 800; cursor: pointer; margin-top: 8px; }
+  .modal-submit:disabled { background: var(--grey-dark); color: var(--grey); }
+
+  /* ── SCORECARD MODAL ── */
+  .scorecard-modal { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; align-items: flex-end; z-index: 200; }
+  .sc-header .icon-btn { width: 46px; height: 46px; font-size: 24px; border-radius: 12px; }
+  .scorecard-modal.open { display: flex; }
+  .scorecard-sheet { background: var(--bg); border-radius: 20px 20px 0 0; width: 100%; max-height: 90vh; overflow: auto; padding: 20px 16px calc(20px + var(--safe-bot)); border-top: 2px solid var(--yellow); }
+  .sc-table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  .sc-table th { background: var(--green-dark); color: var(--grey); padding: 8px 6px; text-align: center; font-size: 14px; text-transform: uppercase; }
+  .sc-table td { padding: 10px 4px; text-align: center; border-bottom: 1px solid var(--green-mid); }
+  .sc-table tr.active-row td { background: var(--card); color: var(--yellow); font-weight: 700; }
+  .sc-table td.score-cell { border-radius: 50%; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; margin: 0 auto; font-weight: 700; }
+
+  /* Utilities */
+  .text-yellow { color: var(--yellow); }
+  .text-grey { color: var(--grey); }
+  .mt8 { margin-top: 8px; }
+  .mt16 { margin-top: 16px; }
+  .divider { height: 1px; background: var(--green-mid); margin: 16px 0; }
+
+  /* Print / Share styles */
+  @media print {
+    body * { visibility: hidden; }
+    #scorecard-sheet-content, #scorecard-sheet-content * { visibility: visible; }
+    #scorecard-sheet-content { position: fixed; top: 0; left: 0; width: 100%; padding: 20px; background: white !important; color: black !important; }
+    .sc-no-print { display: none !important; }
+    .sc-print-only { display: block !important; }
+    .scorecard-modal { position: static !important; background: white !important; }
+    .sc-table { font-size: 14px; }
+    .sc-table th { background: #1a3a0a !important; color: white !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .sc-table tr.active-row td { background: #f0f7ed !important; }
+    .hc-score { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .score-birdie { background: #facc15 !important; color: black !important; }
+    .score-par { background: #4ade80 !important; color: black !important; }
+    .score-bogey { background: #f87171 !important; color: black !important; }
+    .score-double { background: #ef4444 !important; color: white !important; }
+    .score-eagle { background: #f97316 !important; color: black !important; }
+    .pts-chip { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+  .dot-pulse { display: inline-flex; gap: 4px; }
+  .dot-pulse span { width: 6px; height: 6px; border-radius: 50%; background: var(--grey); animation: pulse 1.2s infinite; }
+  .dot-pulse span:nth-child(2) { animation-delay: .2s; }
+  .dot-pulse span:nth-child(3) { animation-delay: .4s; }
+  @keyframes pulse { 0%,80%,100%{opacity:.3} 40%{opacity:1} }
+
+  /* Toast */
+  .toast { position: fixed; bottom: calc(80px + var(--safe-bot)); left: 50%; transform: translateX(-50%) translateY(20px); background: var(--card); color: var(--white); padding: 12px 20px; border-radius: 30px; font-size: 16px; font-weight: 600; opacity: 0; transition: opacity .3s, transform .3s; z-index: 999; white-space: nowrap; border: 1px solid var(--green-light); pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ── WELCOME (first run only) ── */
+  .welcome { position: fixed; inset: 0; z-index: 700; background: var(--bg); display: none; flex-direction: column;
+             padding: calc(var(--safe-top) + 24px) 24px calc(var(--safe-bot) + 24px); overflow-y: auto; }
+  .welcome.open { display: flex; }
+  .welcome-step { display: none; flex: 1; flex-direction: column; }
+  .welcome-step.active { display: flex; }
+  .welcome-skip { position: absolute; top: calc(var(--safe-top) + 20px); right: 20px; background: none; border: none;
+                  color: var(--grey); font-size: 16px; font-weight: 600; cursor: pointer; padding: 8px; }
+  .welcome-logo { font-size: 32px; font-weight: 800; color: var(--yellow); letter-spacing: -0.5px; margin-bottom: 6px; }
+  .welcome-h { font-size: 26px; font-weight: 800; color: var(--white); line-height: 1.25; margin-bottom: 12px; }
+  .welcome-p { font-size: 18px; color: var(--grey); line-height: 1.5; margin-bottom: 24px; }
+  .welcome-list { list-style: none; margin: 0 0 24px; padding: 0; }
+  .welcome-list li { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 18px; font-size: 18px;
+                     color: var(--white); line-height: 1.4; }
+  .welcome-list .wl-icon { font-size: 26px; flex-shrink: 0; line-height: 1.2; }
+  .welcome-list .wl-sub { display: block; font-size: 16px; color: var(--grey); margin-top: 3px; }
+  .welcome-field { margin-bottom: 20px; }
+  .welcome-field label { display: block; font-size: 17px; font-weight: 700; color: var(--white); margin-bottom: 8px; }
+  .welcome-field .wf-hint { font-size: 16px; color: var(--grey); margin-top: 8px; line-height: 1.4; }
+  .welcome-input { width: 100%; box-sizing: border-box; padding: 16px; background: var(--card);
+                   border: 2px solid var(--green-light); border-radius: 12px; color: var(--white); font-size: 18px; outline: none; }
+  .welcome-input:focus { border-color: var(--yellow); }
+  .welcome-gender { display: flex; gap: 12px; }
+  .welcome-gender button { flex: 1; padding: 16px; border-radius: 12px; border: 2px solid var(--green-light);
+                           background: var(--card); color: var(--white); font-size: 17px; font-weight: 700; cursor: pointer; }
+  .welcome-gender button.sel { border-color: var(--yellow); color: var(--yellow); }
+  .welcome-actions { margin-top: auto; padding-top: 20px; }
+  .welcome-btn { width: 100%; padding: 18px; background: var(--yellow); color: #0f2409; border: none; border-radius: 14px;
+                 font-size: 19px; font-weight: 800; cursor: pointer; }
+  .welcome-btn:active { background: var(--yellow-dim); }
+  .welcome-btn.ghost { background: transparent; border: 2px solid var(--green-light); color: var(--white); margin-top: 12px; }
+  .welcome-dots { display: flex; justify-content: center; gap: 10px; margin-top: 20px; }
+  .welcome-dots span { width: 10px; height: 10px; border-radius: 50%; background: var(--grey-dark); }
+  .welcome-dots span.on { background: var(--yellow); }
+
+  /* ── VOICE ── */
+  .voice-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--green-dark); border-top: 1px solid var(--green-mid); flex-shrink: 0; }
+  .mic-btn { width: 52px; height: 52px; border-radius: 50%; border: none; font-size: 24px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background .15s, transform .1s; background: var(--green-mid); color: var(--white); }
+  .mic-btn.listening { background: var(--red); color: #fff; animation: mic-pulse 1s infinite; }
+  .mic-btn:active { transform: scale(0.93); }
+  @keyframes mic-pulse { 0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.5)} 50%{box-shadow:0 0 0 10px rgba(239,68,68,0)} }
+  .voice-status { flex: 1; font-size: 15px; color: var(--grey); min-height: 20px; }
+  .voice-status.interim { color: var(--yellow); font-style: italic; }
+  .speaker-btn { width: 44px; height: 44px; border-radius: 50%; border: none; font-size: 20px; cursor: pointer; background: transparent; color: var(--grey); flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  .speaker-btn.on { color: var(--yellow); }
+  .speaker-btn.speaking { color: var(--yellow); animation: speaker-pulse .8s infinite alternate; }
+  @keyframes speaker-pulse { from{opacity:1} to{opacity:.4} }
+  .chat-input-row { display: flex; gap: 10px; padding: 10px 16px; background: var(--green-dark); padding-bottom: calc(10px + var(--safe-bot)); border-top: 1px solid var(--green-mid); flex-shrink: 0; }
+  .voice-hint { font-size: 14px; color: var(--grey); text-align: center; padding: 4px 0 0; }
+  /* Speaking waveform dots on assistant messages */
+  .msg.speaking-now { border: 1.5px solid var(--yellow); }
+
+  /* ── CLUB CONFIRM CARD ── */
+  .confirm-card { background: var(--green-mid); border: 2px solid var(--yellow); border-radius: 16px; padding: 18px 16px; margin: 0 0 10px; text-align: center; }
+  .confirm-card .cc-club { font-size: 32px; font-weight: 900; color: var(--yellow); letter-spacing: -1px; }
+  .confirm-card .cc-label { font-size: 15px; color: var(--grey); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 14px; }
+  .confirm-card .cc-prompt { font-size: 16px; color: var(--white); margin-bottom: 16px; font-weight: 500; }
+  .confirm-btns { display: flex; gap: 12px; }
+  .confirm-yes { flex: 1; padding: 14px; background: var(--yellow); color: #000; border: none; border-radius: 12px; font-size: 16px; font-weight: 800; cursor: pointer; }
+  .confirm-no  { flex: 1; padding: 14px; background: var(--card2); color: var(--white); border: 1.5px solid var(--grey-dark); border-radius: 12px; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .confirm-yes:active { opacity: .85; }
+  .confirm-no:active  { background: var(--grey-dark); }
+
+  /* Listening-for-confirm pulse on voice bar */
+  .voice-bar.awaiting-confirm { background: #1a2e0a; border-top: 2px solid var(--yellow); }
+  .voice-bar.awaiting-confirm .voice-status { color: var(--yellow); }
+</style>
+</head>
+<body>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<!-- ======================================
+     WELCOME: shown once, on first run only.
+     Purely additive -- writes the same player
+     profile the Profile modal writes, then
+     hands over to the normal course selector.
+======================================= -->
+<div class="welcome" id="screen-welcome">
+  <button class="welcome-skip" onclick="skipWelcome()">Skip</button>
+
+  <!-- Step 1: what this app is for -->
+  <div class="welcome-step active" id="welcome-step-1">
+    <div class="welcome-logo">Ready Golf</div>
+    <div class="welcome-h">Mark your partner's card, and your own.</div>
+    <ul class="welcome-list">
+      <li><span class="wl-icon">👥</span><span>Keep score for up to three partners
+        <span class="wl-sub">The marker's job, without the paper card and pencil.</span></span></li>
+      <li><span class="wl-icon">⛳</span><span>Tap the score on each hole
+        <span class="wl-sub">Two taps for a bogey. No typing.</span></span></li>
+      <li><span class="wl-icon">🧮</span><span>Everyone's points are worked out for you
+        <span class="wl-sub">Net score and Stableford points, using each player's handicap.</span></span></li>
+      <li><span class="wl-icon">📶</span><span>Works with no signal
+        <span class="wl-sub">Scores save on your phone and catch up later.</span></span></li>
+    </ul>
+    <div class="welcome-actions">
+      <button class="welcome-btn" onclick="welcomeGoTo(2)">Get started</button>
+      <div class="welcome-dots"><span class="on"></span><span></span><span></span></div>
+    </div>
+  </div>
+
+  <!-- Step 2: the only details the app really needs -->
+  <div class="welcome-step" id="welcome-step-2">
+    <div class="welcome-h">Who's playing?</div>
+    <div class="welcome-p">Just two things, and you can change them later.</div>
+
+    <div class="welcome-field">
+      <label for="welcome-name">Your name</label>
+      <input class="welcome-input" id="welcome-name" type="text" list="player-directory-options"
+        placeholder="Start typing your name" maxlength="30" autocomplete="off"
+        onchange="applyWelcomeDirectoryPlayer()">
+      <div class="wf-hint">If you're a club member, pick your name from the list that appears.</div>
+    </div>
+
+    <div class="welcome-field">
+      <label>You play off the</label>
+      <div class="welcome-gender">
+        <button type="button" id="welcome-gender-male" class="sel" onclick="setWelcomeGender('male')">♂ Men's tees</button>
+        <button type="button" id="welcome-gender-female" onclick="setWelcomeGender('female')">♀ Ladies' tees</button>
+      </div>
+    </div>
+
+    <div class="welcome-field">
+      <label for="welcome-hcp">Your handicap</label>
+      <input class="welcome-input" id="welcome-hcp" type="number" placeholder="e.g. 18.4"
+        min="-10" max="54" step="0.1" inputmode="decimal">
+      <div class="wf-hint">Don't know it? Leave this empty — you can still keep score, and add it whenever you like.</div>
+    </div>
+
+    <div class="welcome-actions">
+      <button class="welcome-btn" onclick="welcomeGoTo(3)">Continue</button>
+      <div class="welcome-dots"><span></span><span class="on"></span><span></span></div>
+    </div>
+  </div>
+
+  <!-- Step 3: what happens next -->
+  <div class="welcome-step" id="welcome-step-3">
+    <div class="welcome-h" id="welcome-ready-title">You're ready to play.</div>
+    <div class="welcome-p">Here's all there is to it:</div>
+    <ul class="welcome-list">
+      <li><span class="wl-icon">1️⃣</span><span>Pick your course, then your tee</span></li>
+      <li><span class="wl-icon">2️⃣</span><span>Tap 👥 and invite up to three partners with a code
+        <span class="wl-sub">Everyone who joins is given their marking duties automatically. Playing on your own? Skip this.</span></span></li>
+      <li><span class="wl-icon">3️⃣</span><span>On each hole, tap <strong>Log Score</strong>
+        <span class="wl-sub">Set the strokes for you and anyone you're marking, then save.</span></span></li>
+      <li><span class="wl-icon">4️⃣</span><span>Tap 📋 any time to see the cards
+        <span class="wl-sub">Sign and send them when the round is over.</span></span></li>
+    </ul>
+    <div class="welcome-actions">
+      <button class="welcome-btn" onclick="finishWelcome()">Choose my course</button>
+      <div class="welcome-dots"><span></span><span></span><span class="on"></span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================
+     SCREEN: COURSE SELECTOR
+======================================= -->
+<div class="screen active" id="screen-selector">
+  <div class="sel-header" style="display:flex;align-items:center;justify-content:space-between;">
+    <div class="sel-logo"><img src="data:image/jpeg;base64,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" style="width:40px;height:40px;border-radius:50%;vertical-align:middle;margin-right:8px;object-fit:cover;"> Ready Golf</div>
+  <div style="display:flex;align-items:center;gap:8px;">
+    <button class="icon-btn" onclick="openSyncSettingsModal()" title="Sync" aria-label="Sync" style="font-size:18px;">🔄</button>
+  </div>
+  </div>
+  <div class="sel-body" id="course-list-container"></div>
+  <div style="padding:8px 16px calc(16px + var(--safe-bot));display:flex;align-items:center;justify-content:center;gap:10px;font-size:13px;color:var(--grey);">
+    <button type="button" onclick="checkForAppUpdate({ manual: true })" style="background:none;border:1px solid var(--grey-dark);color:var(--grey);border-radius:20px;padding:6px 14px;font-size:13px;cursor:pointer;">↻ Check for updates</button>
+    <span id="app-version-label"></span>
+  </div>
+</div>
+
+<!-- ======================================
+     SCREEN: TEE SELECTOR
+======================================= -->
+<div class="screen" id="screen-tee">
+  <div class="sel-header" style="display:flex;align-items:center;gap:12px;">
+    <button class="back-btn" onclick="goToSelector()">←</button>
+    <div>
+      <div class="sel-logo" style="font-size:20px;" id="tee-screen-course-name">Course Name</div>
+      <div style="font-size:15px;color:var(--grey);">Select your tee box</div>
+    </div>
+  </div>
+  <div class="sel-body" id="tee-list-container"></div>
+</div>
+
+<!-- ======================================
+     SCREEN: MAIN APP
+======================================= -->
+<div class="screen" id="screen-app">
+  <!-- Header -->
+  <div class="app-header">
+    <button class="back-btn" onclick="goToTeeSelector()">←</button>
+    <div class="app-header-title">
+      <div class="app-header-course" id="hdr-course-name">Golf de L'Empereur</div>
+      <div class="app-header-tee" id="hdr-course-meta">Yellow · Par 72 · 5709m</div>
+    </div>
+    <button class="icon-btn" onclick="openSyncSettingsModal()" title="Marker Setup"><span class="glyph-white">👥</span></button>
+    <button class="icon-btn" onclick="openScorecard()" title="Scorecard">📋</button>
+  </div>
+
+  <!-- Hole strip -->
+  <div class="score-row-label" id="hole-strip-label" style="padding:6px 14px 0;text-transform:uppercase;letter-spacing:.45px;">Your hole scores</div>
+  <div class="hole-strip" id="hole-strip"><!-- JS --></div>
+
+  <!-- Tabs -->
+  <div class="tab-content">
+    <!-- Hole -->
+    <div class="tab-pane active" id="tab-hole">
+      <div class="hole-pane">
+        <div id="status-line-wrap" style="margin-bottom:8px;">
+          <div id="sync-status-badge" style="display:none;background:var(--green-mid);border:1.5px solid var(--yellow);border-radius:10px;padding:3px 10px;font-size:14px;font-weight:700;color:var(--yellow);text-align:center;flex-shrink:0;"></div>
+        </div>
+        <div class="hole-info-card">
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="hole-big" id="hole-num" onclick="showHoleImage()" style="cursor:pointer;text-decoration:underline dotted;" title="Tap for hole map">1</div>
+            <div style="font-size:15px;color:var(--grey);text-transform:uppercase;letter-spacing:1px">Hole</div>
+            <div class="hole-meta-row" style="flex:1;margin-top:0;">
+              <div class="hole-meta-item">
+                <div class="hmi-val" id="hole-par">5</div>
+                <div class="hmi-lbl">Par</div>
+              </div>
+              <div class="hole-meta-item">
+                <div class="hmi-val" id="hole-si">11</div>
+                <div class="hmi-lbl">S/I</div>
+              </div>
+              <div class="hole-meta-item">
+                <div class="hmi-val" id="hole-dist">413</div>
+                <div class="hmi-lbl">Metres</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- My own score, hole by hole -- separate from the top strip, which
+             always tracks whoever I'm marking, not me. Hidden entirely when
+             there's no one to mark (solo play) -- the top strip already shows
+             my own scores in that case, so a second copy would be redundant. -->
+        <div id="my-score-strip-wrap" style="display:none;margin:8px 0;">
+          <div class="score-row-label" style="padding:0 2px 4px;">Your score</div>
+          <div class="hole-strip" id="my-score-strip" style="border-radius:12px;border-bottom:none;padding:8px;"><!-- JS --></div>
+        </div>
+
+        <div class="score-section">
+          <h3>Log Score · Hole <span id="score-hole-label">1</span></h3>
+          <button class="log-score-btn" id="log-score-btn" onclick="openScoreEntryModal()">⛳ Log Score</button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- SCAN SCORECARD -->
+    <div class="tab-pane" id="tab-scan">
+      <div style="padding:16px;overflow-y:auto;height:100%;">
+        <div style="font-size:17px;font-weight:800;color:var(--yellow);margin-bottom:4px;">📷 Scan Scorecard</div>
+        <div style="font-size:15px;color:var(--grey);margin-bottom:16px;">Use this when your marker doesn't have a phone to sign your card digitally — they hand-write your scores on paper instead. Scan that paper card here to submit <strong>your own</strong> round to the leaderboard. (A partner's own scores are usually already tracked automatically — they're submitted when you send your own scorecard, no scanning needed.)</div>
+
+        <!-- Course info banner -->
+        <div id="scan-course-info" style="background:var(--card);border-radius:10px;padding:12px;margin-bottom:16px;font-size:15px;">
+          <div id="scan-course-name" style="font-weight:700;color:var(--white);">No course selected</div>
+          <div id="scan-course-tee" style="color:var(--grey);font-size:15px;">Select a course and tee first</div>
+        </div>
+
+        <!-- Player selector -- whose round this paper card records (usually you) -->
+        <div style="margin-bottom:12px;">
+          <label style="font-size:15px;color:var(--grey);margin-bottom:4px;display:block;">Whose round is on this card?</label>
+          <select id="scan-player-select" class="form-input" onchange="onScanPlayerSelect()" style="font-size:16px;">
+            <option value="">-- Select player --</option>
+          </select>
+          <div style="font-size:14px;color:var(--grey);margin-top:4px;">Usually this is <strong>you</strong> — a member without a phone can't sign your card digitally, so they mark it on paper instead. Only pick another member here if this card is genuinely their own independently-kept result.</div>
+        </div>
+
+        <!-- Name as written on card (auto-filled from selection above) -->
+        <div style="margin-bottom:12px;">
+          <label style="font-size:15px;color:var(--grey);margin-bottom:4px;display:block;">Name as written on card</label>
+          <input id="scan-player-name" class="form-input" type="text" placeholder="Name as written on card" style="font-size:16px;">
+        </div>
+
+        <!-- Handicap index -- auto-filled from the player's profile, editable if it needs correcting -->
+        <div style="margin-bottom:16px;">
+          <label style="font-size:15px;color:var(--grey);margin-bottom:4px;display:block;">Player's Handicap Index <span id="scan-hcp-source" style="font-weight:400;"></span></label>
+          <input id="scan-player-hcp" class="form-input" type="number" placeholder="e.g. 18.4" min="-10" max="54" step="0.1" style="font-size:16px;">
+        </div>
+
+        <!-- Competition name -->
+        <div style="margin-bottom:16px;">
+          <label style="font-size:15px;color:var(--grey);margin-bottom:4px;display:block;">Competition</label>
+          <input id="scan-competition" class="form-input" type="text" placeholder="e.g. IGC" style="font-size:16px;">
+        </div>
+
+        <!-- Photo upload -->
+        <div id="scan-upload-area" onclick="document.getElementById('scan-file-input').click()"
+          style="border:2px dashed var(--green-mid);border-radius:12px;padding:32px 16px;text-align:center;cursor:pointer;margin-bottom:16px;background:var(--card);">
+          <div style="font-size:32px;margin-bottom:8px;">📸</div>
+          <div style="font-size:16px;color:var(--white);font-weight:600;">Tap to take photo or choose image</div>
+          <div style="font-size:15px;color:var(--grey);margin-top:4px;">Front of scorecard only</div>
+        </div>
+        <input type="file" id="scan-file-input" accept="image/*" capture="environment" style="display:none;" onchange="handleScanUpload(event)">
+
+        <!-- Preview -->
+        <div id="scan-preview" style="display:none;margin-bottom:16px;">
+          <img id="scan-preview-img" style="width:100%;border-radius:8px;border:1px solid var(--green-mid);">
+          <button onclick="document.getElementById('scan-file-input').click()" style="margin-top:8px;width:100%;padding:8px;background:var(--card);border:1px solid var(--green-mid);color:var(--grey);border-radius:8px;font-size:15px;cursor:pointer;">📷 Retake photo</button>
+        </div>
+
+        <!-- Scan result -->
+        <div id="scan-result" style="display:none;background:var(--card);border-radius:10px;padding:12px;margin-bottom:16px;font-size:15px;"></div>
+
+        <!-- Action buttons -->
+        <button id="scan-btn" onclick="scanScorecard()" style="display:none;width:100%;padding:14px;background:var(--yellow);color:#0f2409;border:none;border-radius:12px;font-size:16px;font-weight:800;cursor:pointer;margin-bottom:8px;">🔍 Read Scorecard</button>
+
+        <!-- Manual entry toggle -- always available as a fallback if the scan misreads the card -->
+        <button id="scan-manual-toggle-btn" onclick="toggleManualEntry()" style="width:100%;padding:10px;background:transparent;border:1.5px dashed var(--green-light);color:var(--grey);border-radius:10px;font-size:15px;cursor:pointer;margin-bottom:12px;">✏️ Enter / correct scores manually</button>
+
+        <!-- Manual entry grid -->
+        <div id="scan-manual-grid-wrap" style="display:none;margin-bottom:16px;">
+          <div style="font-size:15px;font-weight:700;color:var(--yellow);margin-bottom:8px;">✏️ Manual Score Entry</div>
+          <div id="scan-manual-grid" style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:10px;"></div>
+          <div style="display:flex;gap:8px;">
+            <button onclick="applyManualScores()" style="flex:2;padding:12px;background:var(--yellow);color:#0f2409;border:none;border-radius:10px;font-size:16px;font-weight:800;cursor:pointer;">✔️ Use These Scores</button>
+            <button onclick="clearManualScores()" style="flex:1;padding:12px;background:var(--card);border:1.5px solid var(--red);color:var(--red);border-radius:10px;font-size:16px;font-weight:700;cursor:pointer;">🧹 Clear Scores</button>
+          </div>
+        </div>
+
+        <!-- Signatures -- captured before the manual/scanned card is sent -->
+        <div id="scan-signatures" style="display:none;margin-bottom:16px;">
+          <div style="font-size:15px;font-weight:700;color:var(--yellow);margin-bottom:8px;">✍️ Signatures</div>
+          <div style="margin-bottom:14px;">
+            <div style="font-size:15px;font-weight:700;color:var(--white);margin-bottom:2px;">Player</div>
+            <div style="font-size:14px;color:var(--grey);margin-bottom:6px;font-style:italic;">"I certify this is my correct score"</div>
+            <canvas id="sig-scanplayer-canvas" width="320" height="160"
+              style="width:100%;height:160px;background:#fff;border-radius:8px;border:2px solid #1a5c2a;touch-action:none;display:block;cursor:crosshair;"></canvas>
+            <button onclick="clearSig('scanplayer')" style="margin-top:6px;padding:6px 14px;background:var(--card);border:1px solid var(--green-mid);color:var(--grey);border-radius:8px;font-size:15px;cursor:pointer;">🗑 Clear</button>
+          </div>
+          <div>
+            <div style="font-size:15px;font-weight:700;color:var(--white);margin-bottom:2px;">Marker <span style="font-weight:400;color:var(--grey);">(optional)</span></div>
+            <div style="font-size:14px;color:var(--grey);margin-bottom:6px;font-style:italic;">"I certify I have checked this score"</div>
+            <canvas id="sig-scanmarker-canvas" width="320" height="160"
+              style="width:100%;height:160px;background:#fff;border-radius:8px;border:2px solid #1a5c2a;touch-action:none;display:block;cursor:crosshair;"></canvas>
+            <button onclick="clearSig('scanmarker')" style="margin-top:6px;padding:6px 14px;background:var(--card);border:1px solid var(--green-mid);color:var(--grey);border-radius:8px;font-size:15px;cursor:pointer;">🗑 Clear</button>
+          </div>
+        </div>
+
+        <button id="scan-submit-btn" onclick="signAndSendScannedScorecard()" style="display:none;width:100%;padding:14px;background:#15803d;color:#fff;border:none;border-radius:12px;font-size:16px;font-weight:800;cursor:pointer;">✍️ Sign &amp; Send Scorecard</button>
+      </div>
+    </div>
+
+    <!-- CADDIE -->
+    <div class="tab-pane" id="tab-caddie">
+      <div class="caddie-pane" style="display:flex;flex-direction:column;height:100%;">
+        <!-- Quick buttons -->
+        <div class="quick-btns" id="quick-btns-row">
+          <button class="quick-btn" onclick="quickPrompt('Club rec')">🏌️ Club rec</button>
+          <button class="quick-btn" onclick="quickPrompt('Hazards')">⚠️ Hazards</button>
+          <button class="quick-btn" onclick="quickPrompt('Strategy')">🧠 Strategy</button>
+          <button class="quick-btn" onclick="quickPrompt('Lay up?')">📐 Lay up?</button>
+          <button class="quick-btn" onclick="quickPrompt('My round')">📊 My round</button>
+        </div>
+
+        <!-- Messages -->
+        <div class="chat-messages" id="chat-messages">
+          <div class="msg system">Tap the mic and ask your caddie anything. Replies are spoken aloud.</div>
+        </div>
+
+        <!-- Voice bar (primary input) -->
+        <div class="voice-bar" id="voice-bar">
+          <button class="mic-btn" id="mic-btn" onclick="toggleMic()" title="Hold to speak">🎙️</button>
+          <div class="voice-status" id="voice-status">Tap mic to ask your caddie</div>
+          <button class="speaker-btn on" id="speaker-btn" onclick="toggleSpeaker()" title="Toggle voice reply">🔊</button>
+        </div>
+
+        <!-- Text input (secondary / fallback) -->
+        <div class="chat-input-row">
+          <textarea class="chat-input" id="chat-input" placeholder="Or type here…" rows="1"
+            onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat();}"></textarea>
+          <button class="chat-send" id="chat-send-btn" onclick="sendChat()">↑</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom navigation -->
+  <div class="tab-bar">
+    <button class="tab-btn active" id="tabbar-hole" onclick="switchTab('hole')">
+      <span class="ti">🏠</span>Scorecard
+    </button>
+    <button class="tab-btn" id="tabbar-caddie" onclick="switchTab('caddie')">
+      <img class="ti" src="caddie-logo.png" alt="" style="width:24px;height:24px;object-fit:contain;border-radius:6px;">Caddie
+    </button>
+    <button class="tab-btn" id="tabbar-scan" onclick="switchTab('scan')">
+      <span class="ti">📷</span>Scan Card
+    </button>
+  </div>
+
+</div>
+
+<!-- ======================================
+     MODAL: ADD COURSE
+======================================= -->
+<div class="modal-overlay" id="add-course-modal">
+  <div class="modal-sheet">
+    <button class="modal-close" onclick="closeAddCourse()">×</button>
+    <div class="modal-title">Add Course</div>
+    <div class="modal-sub">Upload a scorecard photo or PDF, or enter details manually.</div>
+
+    <div class="method-tabs">
+      <button class="method-tab active" id="method-tab-upload" onclick="switchMethod('upload')">📸 Photo / PDF</button>
+      <button class="method-tab" id="method-tab-manual" onclick="switchMethod('manual')">✏️ Manual</button>
+    </div>
+
+    <!-- Upload method -->
+    <div id="method-upload">
+      <div class="upload-area" id="upload-drop" onclick="document.getElementById('file-input').click()">
+        <div class="upload-icon">📷</div>
+        <p>Tap to pick a scorecard photo or PDF</p>
+        <p style="font-size:14px;margin-top:4px;">Claude will read the holes automatically</p>
+      </div>
+      <input type="file" id="file-input" accept="image/*,application/pdf" style="display:none" onchange="handleFileUpload(event)">
+      <div class="upload-processing" id="upload-processing">
+        <div class="dot-pulse"><span></span><span></span><span></span></div>
+        <p style="margin-top:10px;font-size:15px;color:var(--grey);">Claude is reading the scorecard…</p>
+      </div>
+      <!-- Preview of extracted data -->
+      <div id="upload-preview" style="display:none">
+        <div class="form-group">
+          <label class="form-label">Course Name</label>
+          <input class="form-input" id="up-name" type="text" placeholder="Course name">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div class="form-group">
+            <label class="form-label">Tee Box</label>
+            <select class="form-select" id="up-tee">
+              <option>Yellow</option><option>White</option><option>Red</option><option>Blue</option><option>Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Total Metres</label>
+            <input class="form-input" id="up-total" type="number" placeholder="5709">
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+          <div class="form-group">
+            <label class="form-label">Par</label>
+            <input class="form-input" id="up-par" type="number" placeholder="72">
+          </div>
+          <div class="form-group">
+            <label class="form-label">CR</label>
+            <input class="form-input" id="up-cr" type="number" step="0.1" placeholder="70.5">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Slope</label>
+            <input class="form-input" id="up-slope" type="number" placeholder="129">
+          </div>
+        </div>
+        <div id="up-holes-preview" style="font-size:15px;color:var(--grey);background:var(--card);border-radius:10px;padding:12px;margin-bottom:16px;max-height:200px;overflow-y:auto;white-space:pre-wrap;font-family:monospace;"></div>
+        <button class="modal-submit" onclick="saveUploadedCourse()">Add Course</button>
+      </div>
+    </div>
+
+    <!-- Manual method -->
+    <div id="method-manual" style="display:none">
+      <div class="form-group">
+        <label class="form-label">Course Name</label>
+        <input class="form-input" id="mn-name" type="text" placeholder="e.g. Royal Waterloo">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="form-group">
+          <label class="form-label">Tee Box</label>
+          <input class="form-input" id="mn-tee" type="text" placeholder="e.g. Yellow, 59, Red…">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Par</label>
+          <input class="form-input" id="mn-par" type="number" placeholder="72">
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+        <div class="form-group">
+          <label class="form-label">Total m</label>
+          <input class="form-input" id="mn-total" type="number" placeholder="5709">
+        </div>
+        <div class="form-group">
+          <label class="form-label">CR</label>
+          <input class="form-input" id="mn-cr" type="number" step="0.1" placeholder="70.5">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Slope</label>
+          <input class="form-input" id="mn-slope" type="number" placeholder="129">
+        </div>
+      </div>
+      <p style="font-size:15px;color:var(--grey);margin-bottom:12px;">Enter Par, Metres, and SI for each hole:</p>
+      <div class="holes-grid" id="manual-holes-grid"><!-- JS --></div>
+      <button class="modal-submit" onclick="saveManualCourse()">Add Course</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================
+     MODAL: EDIT TEE CR/SLOPE
+======================================= -->
+<div class="player-modal-overlay" id="edit-tee-modal">
+  <div class="player-modal-sheet" style="max-height:90vh;overflow-y:auto;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+      <div class="player-modal-title" style="margin-bottom:0">✏️ Edit Tee Ratings</div>
+      <button class="icon-btn" onclick="closeEditTeeModal()">✕</button>
+    </div>
+    <p style="font-size:15px;color:var(--grey);margin-bottom:16px;" id="edit-tee-course-label">Course name</p>
+    <div id="edit-tee-list"><!-- populated by JS --></div>
+    <button class="modal-submit" onclick="saveEditedTees()">Save</button>
+  </div>
+</div>
+
+<div class="player-modal-overlay" id="player-modal">
+  <div class="player-modal-sheet" style="max-height:90vh;overflow-y:auto;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+      <div class="player-modal-title" style="margin-bottom:0">👤 Profile</div>
+      <button class="icon-btn" onclick="closePlayerModal()">✕</button>
+    </div>
+
+    <!-- Tab buttons -->
+    <div style="display:flex;gap:8px;margin-bottom:20px;">
+      <button id="profile-tab-btn" onclick="switchProfileTab('profile')"
+        style="flex:1;padding:10px;border-radius:10px;border:2px solid var(--yellow);background:var(--yellow);color:#0f2409;font-size:16px;font-weight:700;cursor:pointer;">
+        👤 Profile
+      </button>
+      <button id="bag-tab-btn" onclick="switchProfileTab('bag')"
+        style="flex:1;padding:10px;border-radius:10px;border:2px solid var(--green-light);background:var(--card);color:var(--white);font-size:16px;font-weight:700;cursor:pointer;">
+        🎒 My Bag
+      </button>
+    </div>
+
+    <!-- PROFILE TAB -->
+    <div id="profile-tab-content">
+      <div class="partner-directory-panel">
+        <div class="partner-directory-title">Club member list</div>
+        <div class="partner-directory-copy">Choose your name to fill your profile name and gender automatically.</div>
+        <div class="partner-directory-status player-directory-status">Loading members…</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Member Name</label>
+        <input class="form-input" id="player-name-input" type="text" list="player-directory-options" placeholder="Search or enter your name" maxlength="30" autocomplete="off" onchange="applyProfileDirectoryPlayer()">
+        <p class="member-directory-note">Member suggestions show name and gender. You can still enter a guest name manually.</p>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Gender</label>
+        <div style="display:flex;gap:10px">
+          <button id="gender-male-btn" onclick="setGender('male')" style="flex:1;padding:12px;border-radius:10px;border:2px solid var(--green-light);background:var(--card);color:var(--white);font-size:16px;font-weight:600;cursor:pointer">♂ Male</button>
+          <button id="gender-female-btn" onclick="setGender('female')" style="flex:1;padding:12px;border-radius:10px;border:2px solid var(--green-light);background:var(--card);color:var(--white);font-size:16px;font-weight:600;cursor:pointer">♀ Female</button>
+        </div>
+        <p style="font-size:14px;color:var(--grey);margin-top:6px;">Used to select the correct Course Rating and Slope for your Course Handicap calculation.</p>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Handicap Index</label>
+        <input class="form-input" id="player-hcp-input" type="number" placeholder="e.g. 18.4" min="-10" max="54" step="0.1">
+        <p style="font-size:14px;color:var(--grey);margin-top:6px;">Your official Handicap Index. Your Course Handicap is calculated automatically for each course using: Index × (Slope ÷ 113) + (Rating − Par).</p>
+      </div>
+      <button class="modal-submit" onclick="savePlayerProfile()" style="margin-top:18px;">💾 Save Profile</button>
+
+      <div style="margin-top:24px;padding-top:16px;border-top:1px solid var(--card);">
+        <div style="font-size:15px;font-weight:700;color:#ef4444;margin-bottom:8px;">🗑 Clear local data</div>
+        <div style="display:flex;gap:8px;">
+          <input type="password" id="clear-data-pin" placeholder="Enter PIN" maxlength="4"
+            style="flex:1;padding:10px;background:var(--card);border:1.5px solid #ef4444;color:var(--white);border-radius:8px;font-size:16px;">
+          <button onclick="clearLocalData()"
+            style="padding:10px 16px;background:#7f1d1d;border:1.5px solid #ef4444;color:#fca5a5;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer;">Clear</button>
+        </div>
+        <p style="font-size:14px;color:var(--grey);margin-top:6px;">Clears only data stored on this phone (course selection, playing partners, scores). Results saved on the server are not affected.</p>
+      </div>
+    </div>
+
+    <!-- MY BAG TAB -->
+    <div id="bag-tab-content" style="display:none;">
+      <p style="font-size:15px;color:var(--grey);margin-bottom:14px;">Tap a club name to rename it. Set carry distance in metres. Shared across all courses.</p>
+      <div id="club-list-profile"><!-- JS --></div>
+      <button class="add-club-btn" onclick="addClub()">+ Add Club</button>
+      <button class="modal-submit" onclick="savePlayerProfile()" style="margin-top:18px;">💾 Save Bag</button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ======================================
+     MODAL: SYNC SETTINGS
+======================================= -->
+<div class="player-modal-overlay" id="sync-settings-modal">
+  <div class="player-modal-sheet">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+      <div class="player-modal-title" style="margin-bottom:0">📋 Marker Setup</div>
+      <button class="icon-btn" onclick="closeSyncSettingsModal()">✕</button>
+    </div>
+    <p style="font-size:15px;color:var(--grey);margin-bottom:6px;">Invite your group with a code and marking duties are shared out automatically, so everyone's card is covered. You can override who you're marking below at any time.</p>
+
+    <div id="sync-status-badge-modal" style="display:none;background:var(--green-mid);border:1.5px solid var(--yellow);border-radius:20px;padding:8px 16px;font-size:16px;font-weight:700;color:var(--yellow);margin-bottom:14px;text-align:center;"></div>
+
+    <button onclick="activeRoundCode ? refreshRoundState(activeRoundCode) : toast('No invite connected. Add partners on this phone, then choose the player you are marking.')" style="width:100%;padding:10px;background:var(--card);border:1.5px solid var(--grey-dark);color:var(--grey);border-radius:10px;font-size:15px;cursor:pointer;margin-bottom:14px;">↻ Reload Invite Roster (optional)</button>
+
+    <button onclick="openManualMarkerModal()" style="width:100%;padding:12px;background:var(--card);border:1.5px solid var(--yellow);color:var(--yellow);border-radius:10px;font-size:15px;font-weight:800;cursor:pointer;margin-bottom:14px;">Choose the Player I Am Marking</button>
+
+    <button onclick="closeSyncSettingsModal();openPartnersModal()" style="width:100%;padding:10px;background:var(--card);border:1.5px solid var(--green-light);color:var(--white);border-radius:10px;font-size:15px;cursor:pointer;margin-bottom:14px;">Add or Edit Playing Partners</button>
+
+    <div class="divider"></div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
+      <button onclick="openStartRoundModal()" style="padding:16px;background:var(--yellow);color:#000;border:none;border-radius:12px;font-size:16px;font-weight:800;cursor:pointer;">📩 Invite Players</button>
+      <button onclick="openJoinRoundModal()" style="padding:16px;background:var(--card);border:1.5px solid var(--yellow);color:var(--yellow);border-radius:12px;font-size:16px;font-weight:800;cursor:pointer;">🔗 Join Round</button>
+    </div>
+    <button id="sync-leave-button" onclick="stopSync()" style="display:none;width:100%;padding:12px;background:var(--card);border:1.5px solid var(--red);color:var(--red);border-radius:12px;font-size:15px;font-weight:600;cursor:pointer;">✕ Disconnect Invite</button>
+  </div>
+</div>
+
+<!-- ======================================
+     MODAL: ROUND CODE DISPLAY
+======================================= -->
+<div class="player-modal-overlay" id="sync-code-modal">
+  <div class="player-modal-sheet" style="text-align:center;">
+    <div class="player-modal-title">Round Started! 🏌️</div>
+    <p style="font-size:15px;color:var(--grey);margin-bottom:20px;">Share this code. As each player joins they receive the roster, and marking duties are shared out across the group automatically.</p>
+    <div style="background:var(--card);border:2px solid var(--yellow);border-radius:16px;padding:24px;margin-bottom:20px;">
+      <div style="font-size:15px;color:var(--grey);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Round Code</div>
+      <div id="round-code-display" style="font-size:36px;font-weight:900;color:var(--yellow);letter-spacing:2px;"></div>
+    </div>
+    <button onclick="copyRoundCode()" style="width:100%;padding:14px;background:var(--yellow);color:#000;border:none;border-radius:12px;font-size:16px;font-weight:800;cursor:pointer;margin-bottom:10px;">📋 Copy Code</button>
+    <button onclick="closeSyncCodeModal()" style="width:100%;padding:12px;background:var(--card);border:1.5px solid var(--green-light);color:var(--white);border-radius:12px;font-size:16px;font-weight:600;cursor:pointer;">Choose Player &amp; Start</button>
+  </div>
+</div>
+
+<!-- ======================================
+     MODAL: MANUAL MARKER SELECTION
+======================================= -->
+<div class="player-modal-overlay" id="manual-marker-modal">
+  <div class="player-modal-sheet">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div class="player-modal-title" style="margin-bottom:0">Choose Who I Am Marking</div>
+      <button class="icon-btn" onclick="closeManualMarkerModal()">✕</button>
+    </div>
+    <p style="font-size:15px;color:var(--grey);margin-bottom:16px;">Choose the players whose scorecards you are marking — up to 3. This choice stays on this phone for this course and date. In a synced round the marker is picked automatically from the group roster — use Auto-Select to hand it back.</p>
+
+    <label class="form-label">Players I am marking (up to 3)</label>
+    <div id="manual-markee-options" style="margin:6px 0 18px;"></div>
+
+    <button onclick="resetToAutoMarker()" style="width:100%;padding:10px;background:var(--card);border:1.5px solid var(--grey-dark);color:var(--grey);border-radius:10px;font-size:15px;cursor:pointer;margin-bottom:10px;">⟳ Auto-Select from Roster</button>
+    <button class="modal-submit" onclick="confirmManualMarkerSelection()">Save on This Phone</button>
+  </div>
+</div>
+
+<!-- ======================================
+     MODAL: START ROUND (choose code)
+======================================= -->
+<div class="player-modal-overlay" id="start-round-modal">
+  <div class="player-modal-sheet">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div class="player-modal-title" style="margin-bottom:0">📩 Invite Players</div>
+      <button class="icon-btn" onclick="closeStartRoundModal()">✕</button>
+    </div>
+    <p style="font-size:15px;color:var(--grey);margin-bottom:14px;">Create an invite code for <strong style="color:var(--yellow)"></strong>. Share it so players receive the roster, choose their tee, and get their marking duties assigned automatically.</p>
+    <label class="form-label">Round Code</label>
+    <input class="form-input" id="start-round-code-input" inputmode="numeric" maxlength="6"
+      placeholder="e.g. 482731"
+      style="font-size:20px;font-weight:700;letter-spacing:2px;text-align:center;margin-bottom:6px;">
+    <p style="font-size:14px;color:var(--grey);margin-bottom:16px;">Use the generated 6-digit code. Each player types this exact code to join.</p>
+    <button class="modal-submit" onclick="confirmStartRound()">📩 Create Invite Code</button>
+  </div>
+</div>
+
+<!-- ======================================
+     MODAL: JOIN ROUND
+======================================= -->
+<div class="player-modal-overlay" id="join-round-modal">
+  <div class="player-modal-sheet">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div class="player-modal-title" style="margin-bottom:0">🔗 Join a Round</div>
+      <button class="icon-btn" onclick="closeJoinRoundModal()">✕</button>
+    </div>
+
+    <!-- Step 1: Code entry -->
+    <div id="join-step-1">
+      <p style="font-size:15px;color:var(--grey);margin-bottom:14px;">Enter the invite code shared by your playing partner.</p>
+      <div id="join-name-row" style="display:none;margin-bottom:12px;">
+        <label class="form-label">Your Name</label>
+        <input class="form-input" id="join-player-name" placeholder="Enter your name" style="font-size:16px;margin-bottom:4px;">
+        <p style="font-size:14px;color:var(--grey);">This is how you'll appear on the shared scorecard.</p>
+      </div>
+      <label class="form-label">Invite Code</label>
+      <input class="form-input" id="join-code-input" inputmode="numeric" maxlength="6" placeholder="e.g. 482731" style="font-size:20px;font-weight:700;letter-spacing:2px;text-align:center;margin-bottom:16px;">
+      <button class="modal-submit" onclick="lookupInviteCode()">🔍 Find Round</button>
+    </div>
+
+    <!-- Step 2: Tee selection (shown after code verified) -->
+    <div id="join-step-2" style="display:none;">
+      <div id="join-course-info" style="background:var(--card);border-radius:10px;padding:12px;margin-bottom:14px;font-size:16px;"></div>
+      <label class="form-label">Select Your Tee</label>
+      <div id="join-tee-options" style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;"></div>
+      <button class="modal-submit" onclick="confirmJoinRound()">✅ Join Round</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: SIGNATURES -->
+<div class="player-modal-overlay" id="signature-modal" style="background:rgba(0,0,0,.97);z-index:600!important;">
+  <div class="player-modal" style="max-height:95vh;overflow-y:auto;">
+    <div class="modal-header">
+      <span style="font-weight:700;font-size:16px;color:var(--yellow);">✍️ Sign Scorecard</span>
+      <button class="modal-close" onclick="closeSignatureModal()">✕</button>
+    </div>
+    <div id="sig-progress" style="display:none;font-size:15px;font-weight:700;color:var(--yellow);background:var(--card);border:1px solid var(--green-mid);border-radius:8px;padding:8px 12px;margin-bottom:14px;text-align:center;"></div>
+    <div style="margin-bottom:16px;">
+      <div style="font-size:15px;font-weight:700;color:var(--white);margin-bottom:4px;">Player: <span id="sig-player-name"></span></div>
+      <div style="font-size:14px;color:var(--grey);margin-bottom:6px;font-style:italic;">"I certify this is my correct score"</div>
+      <canvas id="sig-player-canvas" width="320" height="200"
+        style="width:100%;height:200px;background:#fff;border-radius:8px;border:2px solid #1a5c2a;touch-action:none;display:block;cursor:crosshair;"></canvas>
+      <button onclick="clearSig('player')" style="margin-top:6px;padding:6px 14px;background:var(--card);border:1px solid var(--green-mid);color:var(--grey);border-radius:8px;font-size:15px;cursor:pointer;">🗑 Clear</button>
+    </div>
+    <div id="sig-marker-section" style="margin-bottom:20px;">
+      <div style="font-size:15px;font-weight:700;color:var(--white);margin-bottom:4px;">Marker: <span id="sig-marker-name"></span></div>
+      <div style="font-size:14px;color:var(--grey);margin-bottom:6px;font-style:italic;">"I certify I have checked this score"</div>
+      <canvas id="sig-marker-canvas" width="320" height="200"
+        style="width:100%;height:200px;background:#fff;border-radius:8px;border:2px solid #1a5c2a;touch-action:none;display:block;cursor:crosshair;"></canvas>
+      <button onclick="clearSig('marker')" style="margin-top:6px;padding:6px 14px;background:var(--card);border:1px solid var(--green-mid);color:var(--grey);border-radius:8px;font-size:15px;cursor:pointer;">🗑 Clear</button>
+    </div>
+    <button id="sig-confirm-btn" onclick="confirmSignAndSend()" class="modal-submit">📤 Confirm & Send Scorecard</button>
+    <button onclick="closeSignatureModal()" style="width:100%;margin-top:8px;padding:12px;background:transparent;border:1px solid var(--green-mid);color:var(--grey);border-radius:12px;font-size:16px;cursor:pointer;">Cancel</button>
+  </div>
+</div>
+
+<!-- ======================================
+     MODAL: EMAIL SCORECARD
+======================================= -->
+<!-- MODAL: LOCAL RULES -->
+<div class="player-modal-overlay" id="local-rules-modal" style="background:rgba(0,0,0,.95);">
+  <div class="player-modal-sheet" style="max-height:80vh;overflow-y:auto;background:#1a2e1a;">
+    <div class="modal-header">
+      <span id="local-rules-title" style="font-weight:700;font-size:16px;color:var(--yellow);">Local Rules</span>
+      <button class="modal-close" onclick="closeLocalRules()">✕</button>
+    </div>
+    <div id="local-rules-body" style="white-space:pre-wrap;font-family:inherit;font-size:15px;line-height:1.6;color:var(--white);padding:8px 0;margin:0;"></div>
+  </div>
+</div>
+
+<!-- MODAL: HOLE IMAGE FULLSCREEN -->
+<div id="hole-image-modal" onclick="closeHoleImage()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:500;align-items:center;justify-content:center;flex-direction:column;">
+  <div style="color:#FACC15;font-size:15px;margin-bottom:8px;opacity:.7;">Tap anywhere to close</div>
+  <img id="hole-image-img" src="" style="max-width:95vw;max-height:88vh;border-radius:10px;object-fit:contain;">
+  <div id="hole-image-label" style="color:var(--white);font-size:16px;margin-top:10px;font-weight:600;"></div>
+</div>
+
+<!-- MODAL: LIVE STANDINGS -->
+<div class="player-modal-overlay" id="standings-modal">
+  <div class="player-modal-sheet" style="max-height:85vh;overflow-y:auto;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;position:sticky;top:0;background:var(--green-dark);padding-bottom:8px;">
+      <div class="player-modal-title" style="margin-bottom:0">📊 Live Scores</div>
+      <div style="display:flex;gap:8px;">
+        <button onclick="loadStandings()" style="padding:6px 12px;background:var(--card);border:1px solid var(--green-light);color:var(--white);border-radius:8px;font-size:15px;cursor:pointer;">↻ Refresh</button>
+        <button class="icon-btn" onclick="closeStandingsModal()">✕</button>
+      </div>
+    </div>
+    <div id="standings-content" style="font-size:15px;">
+      <div style="text-align:center;color:var(--grey);padding:20px;">Loading...</div>
+    </div>
+  </div>
+</div>
+
+<div class="player-modal-overlay" id="email-scorecard-modal">
+  <div class="player-modal-sheet">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div class="player-modal-title" style="margin-bottom:0">📧 Email Scorecard</div>
+      <button class="icon-btn" onclick="closeEmailScorecardModal()">✕</button>
+    </div>
+    <p style="font-size:15px;color:var(--grey);margin-bottom:14px;">Send the full group scorecard (gross, net, Stableford) to an email address.</p>
+    <label class="form-label">Competition Name</label>
+    <input class="form-input" id="scorecard-competition-input" placeholder="e.g. Club Championship July 2026" style="margin-bottom:10px;">
+    <label class="form-label">Send To Email</label>
+    <input class="form-input" id="scorecard-email-input" type="email" placeholder="organiser@golf.com" style="margin-bottom:16px;">
+    <input type="hidden" id="emailjs-service-input" value="service_j4bj8e9">
+    <input type="hidden" id="emailjs-template-input" value="template_t8baoxo">
+    <input type="hidden" id="emailjs-key-input" value="RdORchlPOVzUNTWxF">
+    <button class="modal-submit" onclick="openSignatureModal()">✍️ Sign & Send Scorecard</button>
+  </div>
+</div>
+
+<div class="player-modal-overlay" id="email-scan-scorecard-modal">
+  <div class="player-modal-sheet">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div class="player-modal-title" style="margin-bottom:0">📧 Email Scorecard</div>
+      <button class="icon-btn" onclick="closeScanEmailModal()">✕</button>
+    </div>
+    <p style="font-size:15px;color:var(--grey);margin-bottom:14px;">Signatures added. Enter the email address to send this certified scorecard to — it's also submitted to the leaderboard.</p>
+    <label class="form-label">Competition Name</label>
+    <input class="form-input" id="scan-scorecard-competition-input" placeholder="e.g. Club Championship July 2026" style="margin-bottom:10px;">
+    <label class="form-label">Send To Email</label>
+    <input class="form-input" id="scan-scorecard-email-input" type="email" placeholder="organiser@golf.com" style="margin-bottom:16px;">
+    <button class="modal-submit" onclick="sendScanScorecardEmail()">📤 Email &amp; Submit Scorecard</button>
+  </div>
+</div>
+
+<div class="player-modal-overlay" id="score-entry-modal">
+  <div class="player-modal-sheet">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div style="font-size:17px;font-weight:800" id="score-entry-hole-label">Hole 1 -- Par 4</div>
+      <button class="icon-btn" onclick="closeScoreEntryModal()">✕</button>
+    </div>
+    <div id="score-entry-rows"></div>
+    <button class="modal-submit" onclick="saveAllScores()" style="margin-top:16px;">✓ Save Scores</button>
+  </div>
+</div>
+
+<!-- ======================================
+     MODAL: PLAYING PARTNERS
+======================================= -->
+<div class="player-modal-overlay" id="partners-modal">
+  <div class="player-modal-sheet" style="max-height:90vh;overflow-y:auto;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+      <div class="player-modal-title" style="margin-bottom:0"><span class="glyph-white">👥</span> Playing Partners</div>
+      <button class="icon-btn" onclick="closePartnersModal()">✕</button>
+    </div>
+    <p style="font-size:15px;color:var(--grey);margin-bottom:14px;">Search the member list or type a guest name. Gender and the default tee fill automatically; handicap stays manual for each round.</p>
+    <div class="partner-directory-panel">
+      <div class="partner-directory-top">
+        <div>
+          <div class="partner-directory-title">Club member list</div>
+          <div class="partner-directory-copy">Member suggestions include each player’s name and gender.</div>
+        </div>
+      </div>
+      <div class="partner-directory-status player-directory-status">Loading members…</div>
+      <button onclick="clearPartnerNames()" style="width:100%;padding:10px;margin-top:12px;background:var(--card);border:1.5px solid var(--red);color:var(--red);border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;">🗑️ Clear Names</button>
+    </div>
+    <datalist id="player-directory-options"></datalist>
+    <div id="partners-list"></div>
+    <button class="modal-submit" onclick="savePartners()">Save Partners &amp; Choose Marker</button>
+  </div>
+</div>
+
+
+<div class="scorecard-modal" id="scorecard-modal">
+  <div class="scorecard-sheet" id="scorecard-sheet-content">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px" class="sc-no-print sc-header">
+      <div style="font-size:18px;font-weight:800">📋 Scorecard</div>
+      <div style="display:flex;gap:8px">
+        <button class="icon-btn" onclick="openEmailScorecardModal()" title="Email Scorecard">📧</button>
+        <button class="icon-btn" onclick="shareScorecard()" title="Share / Print">⬆️</button>
+        <button class="icon-btn" onclick="closeScorecard()">✕</button>
+      </div>
+    </div>
+    <!-- Player tab strip -- hidden when solo -->
+    <div id="sc-player-tabs" style="display:none;overflow-x:auto;white-space:nowrap;margin-bottom:10px;padding-bottom:2px;" class="sc-no-print"></div>
+    <!-- Print header -->
+    <div class="sc-print-only" style="display:none;margin-bottom:12px">
+      <div style="font-size:20px;font-weight:900" id="sc-print-title"></div>
+      <div style="font-size:15px;color:#666" id="sc-print-meta"></div>
+    </div>
+    <table class="sc-table" id="sc-table">
+      <thead>
+        <tr id="sc-thead-row">
+          <th>H</th><th>Par</th><th>SI</th><th>Str</th><th>m</th><th>Gross</th><th>Net</th><th>Pts</th>
+        </tr>
+      </thead>
+      <tbody id="sc-tbody"></tbody>
+      <tfoot id="sc-tfoot"></tfoot>
+    </table>
+    <div style="display:flex;gap:10px;margin-top:16px" class="sc-no-print">
+      <button onclick="resetCurrentHoleScore()" style="flex:1;padding:12px;background:var(--card);border:1.5px solid var(--grey-dark);color:var(--grey);border-radius:10px;font-size:15px;font-weight:600;cursor:pointer">✕ Clear hole</button>
+      <button onclick="resetAllScores()" style="flex:1;padding:12px;background:var(--card);border:1.5px solid var(--red);color:var(--red);border-radius:10px;font-size:15px;font-weight:600;cursor:pointer">🗑 Reset round</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
